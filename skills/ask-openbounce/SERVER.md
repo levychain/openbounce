@@ -29,7 +29,7 @@ Look the IP up at https://check.spamhaus.org. If it's listed, request removal or
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-uv tool install "openbounce[mcp]"
+uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"
 export OPENBOUNCE_HELO=verify.yourdomain.com
 export OPENBOUNCE_FROM=verify@yourdomain.com
 openbounce doctor

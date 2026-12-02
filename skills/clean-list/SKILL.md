@@ -38,7 +38,7 @@ Lowercase and trim addresses, then dedupe across all files. Report: total rows â
 Write the unique addresses to `cleaned/to_verify.csv` (`email` column) and run:
 
 ```bash
-uvx openbounce csv cleaned/to_verify.csv -o cleaned/verified.csv
+uvx --from git+https://github.com/levychain/openbounce openbounce csv cleaned/to_verify.csv -o cleaned/verified.csv
 ```
 
 Run it in the background for big lists. It's deliberately polite to mail servers, so big lists take hours, not minutes. Time the first ~200 results, extrapolate, and tell the user the estimate. Also tell them it resumes if interrupted: running the same command again continues where it stopped.

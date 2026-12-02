@@ -3,13 +3,13 @@
 ## Install
 
 ```bash
-pip install "openbounce[mcp]"
+pip install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"
 ```
 
 or with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install "openbounce[mcp]"
+uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"
 ```
 
 Python 3.10+. The only required dependency is `dnspython`; `[mcp]` adds the MCP server.

@@ -10,3 +10,4 @@ build/
 # Never commit real address lists or results
 *.csv
 !tests/fixtures/*.csv
+.gstack/

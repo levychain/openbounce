@@ -16,7 +16,7 @@ Add this to your MCP client config (Claude Desktop, Claude Code, Cursor, Windsur
   "mcpServers": {
     "openbounce": {
       "command": "uvx",
-      "args": ["--from", "openbounce[mcp]", "openbounce", "mcp"]
+      "args": ["--from", "openbounce[mcp] @ git+https://github.com/levychain/openbounce", "openbounce", "mcp"]
     }
   }
 }
@@ -25,7 +25,7 @@ Add this to your MCP client config (Claude Desktop, Claude Code, Cursor, Windsur
 Claude Code, in one line:
 
 ```bash
-claude mcp add openbounce -- uvx --from "openbounce[mcp]" openbounce mcp
+claude mcp add openbounce -- uvx --from "openbounce[mcp] @ git+https://github.com/levychain/openbounce" openbounce mcp
 ```
 
 Tools:

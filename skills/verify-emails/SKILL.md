@@ -21,13 +21,13 @@ Use the first that is available:
 2. **CLI** — otherwise run openbounce with `uvx` (needs [uv](https://docs.astral.sh/uv/); install it with `curl -LsSf https://astral.sh/uv/install.sh | sh` if `uvx` is missing):
 
 ```bash
-uvx openbounce check --json a@example.com b@example.org
+uvx --from git+https://github.com/levychain/openbounce openbounce check --json a@example.com b@example.org
 ```
 
 For more than ~20 addresses, write them to a CSV with an `email` header and use the `csv` command (it dedupes, rate-limits per domain and can resume):
 
 ```bash
-uvx openbounce csv emails.csv -o verified.csv
+uvx --from git+https://github.com/levychain/openbounce openbounce csv emails.csv -o verified.csv
 ```
 
 ## Reading the result

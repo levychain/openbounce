@@ -22,7 +22,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "openbounce[mcp]",
+        "openbounce[mcp] @ git+https://github.com/levychain/openbounce",
         "openbounce",
         "mcp"
       ]

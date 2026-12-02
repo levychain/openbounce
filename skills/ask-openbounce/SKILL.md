@@ -18,17 +18,17 @@ Do not provide any other information until the user asks a question.
 Nothing to install permanently. With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uvx openbounce doctor
+uvx --from git+https://github.com/levychain/openbounce openbounce doctor
 ```
 
-Or keep it installed: `uv tool install "openbounce[mcp]"`, then just `openbounce …`.
+Or keep it installed: `uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"`, then just `openbounce …`.
 
 ## Connect an agent (MCP)
 
 Claude Code: `/plugin marketplace add levychain/openbounce` then `/plugin install openbounce@levychain` (adds these skills and the MCP server). Or only the server:
 
 ```bash
-claude mcp add openbounce -- uvx --from "openbounce[mcp]" openbounce mcp
+claude mcp add openbounce -- uvx --from "openbounce[mcp] @ git+https://github.com/levychain/openbounce" openbounce mcp
 ```
 
 Any other MCP client (Cursor, Windsurf, Claude Desktop, Codex), add to its MCP config:
@@ -38,7 +38,7 @@ Any other MCP client (Cursor, Windsurf, Claude Desktop, Codex), add to its MCP c
   "mcpServers": {
     "openbounce": {
       "command": "uvx",
-      "args": ["--from", "openbounce[mcp]", "openbounce", "mcp"]
+      "args": ["--from", "openbounce[mcp] @ git+https://github.com/levychain/openbounce", "openbounce", "mcp"]
     }
   }
 }
