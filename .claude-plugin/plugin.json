@@ -1,0 +1,31 @@
+{
+  "name": "openbounce",
+  "version": "0.1.0",
+  "description": "Free, open-source email verification for agents: check addresses before you send, clean lists, no NeverBounce bill.",
+  "author": {
+    "name": "Adam Levy",
+    "url": "https://github.com/levychain"
+  },
+  "homepage": "https://github.com/levychain/openbounce",
+  "repository": "https://github.com/levychain/openbounce",
+  "license": "MIT",
+  "keywords": [
+    "email",
+    "verification",
+    "deliverability",
+    "bounce",
+    "mcp",
+    "outreach"
+  ],
+  "mcpServers": {
+    "openbounce": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "openbounce[mcp]",
+        "openbounce",
+        "mcp"
+      ]
+    }
+  }
+}

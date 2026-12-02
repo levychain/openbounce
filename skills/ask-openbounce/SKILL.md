@@ -1,0 +1,72 @@
+---
+name: ask-openbounce
+description: Guide to openbounce, the free open-source email verifier — install it, connect its MCP server to Claude, Cursor or Codex, run it on a VPS, set up HELO, reverse DNS (PTR) and port 25, and fix results that all come back unknown (port_25_blocked, ip_blocklisted, reverse_dns_required, helo_rejected, sender_rejected, timeout, connection_refused). Use when setting up or troubleshooting openbounce, or when verification results look wrong.
+---
+
+# Working With openbounce
+
+## Initial Response
+
+When this skill is first invoked without a specific question, respond only with:
+
+> I'm ready to help you set up openbounce and get clean answers from mail servers. What are you trying to do?
+
+Do not provide any other information until the user asks a question.
+
+## Install
+
+Nothing to install permanently. With [uv](https://docs.astral.sh/uv/):
+
+```bash
+uvx openbounce doctor
+```
+
+Or keep it installed: `uv tool install "openbounce[mcp]"`, then just `openbounce …`.
+
+## Connect an agent (MCP)
+
+Claude Code: `/plugin marketplace add levychain/openbounce` then `/plugin install openbounce@levychain` (adds these skills and the MCP server). Or only the server:
+
+```bash
+claude mcp add openbounce -- uvx --from "openbounce[mcp]" openbounce mcp
+```
+
+Any other MCP client (Cursor, Windsurf, Claude Desktop, Codex), add to its MCP config:
+
+```json
+{
+  "mcpServers": {
+    "openbounce": {
+      "command": "uvx",
+      "args": ["--from", "openbounce[mcp]", "openbounce", "mcp"]
+    }
+  }
+}
+```
+
+## Diagnose by `reason`
+
+Run `openbounce doctor` first. It tests port 25 to Gmail and Yahoo.
+
+| `reason` | What it means | Fix |
+| --- | --- | --- |
+| `port_25_blocked`, `timeout`, `connection_refused`, `network_unreachable`, `smtp_unreachable` on everything | Outbound port 25 is blocked (home ISPs, AWS, GCP, Azure) | Run on a VPS that allows port 25 (see [SERVER.md](SERVER.md)), or use `--no-smtp` for syntax, DNS and list checks only |
+| `ip_blocklisted` (mentions Spamhaus) | This IP is on a blocklist; Microsoft and many others refuse it. Common for home IPs | Use a server with a clean IP |
+| `reverse_dns_required` (Yahoo `5.7.25`) | The IP has no reverse DNS matching the HELO name | Set PTR and `OPENBOUNCE_HELO` — [SERVER.md](SERVER.md) |
+| `helo_rejected` | The server wants a real hostname in EHLO (laptops send `localhost`) | Set `OPENBOUNCE_HELO` to a hostname you own, ideally with matching reverse DNS |
+| `sender_rejected` | The server didn't like the empty sender `<>` | Set `OPENBOUNCE_FROM=verify@yourdomain.com` |
+| `protocol_error`, `rejected_unclear` | A rejection we couldn't read as "no such mailbox" | Leave as unknown; check `smtp_message` |
+| `dns_error` | Your DNS resolver failed for that domain | Retry later; if constant, check your network's DNS |
+| `greylisted_or_temporary` | "Try again later" — normal anti-spam | In an hour, rerun the same `csv` command with `--retry-unknown` |
+| `accept_all` | The domain accepts every address | Not fixable by SMTP; it's an honest "can't tell" |
+
+From a laptop on home internet it's normal that **Gmail and most company domains work while Outlook/Hotmail and Yahoo come back `unknown`**. That's IP reputation, not a bug.
+
+## Settings
+
+Environment variables: `OPENBOUNCE_HELO`, `OPENBOUNCE_FROM`, `OPENBOUNCE_TIMEOUT` (default 10s), `OPENBOUNCE_API_KEY` (HTTP API), `OPENBOUNCE_DISPOSABLE_FILE`. Refresh the disposable list with `openbounce update-lists`.
+
+## Hard rules
+
+1. Never suggest rotating IPs, proxies or other ways to dodge a provider's blocks. Fix reputation properly or accept `unknown`.
+2. Never suggest exposing the HTTP API publicly without `OPENBOUNCE_API_KEY`.

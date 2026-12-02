@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openbounce"
+version = "0.1.0"
+description = "Free, open-source email verification (a NeverBounce alternative) with an MCP server so any AI agent can use it."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Adam Levy" }]
+requires-python = ">=3.10"
+dependencies = ["dnspython>=2.4"]
+keywords = ["email", "verification", "validation", "smtp", "mcp", "neverbounce", "bounce", "agents"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Communications :: Email",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+openbounce = "openbounce.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/levychain/openbounce"
+Issues = "https://github.com/levychain/openbounce/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openbounce"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

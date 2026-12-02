@@ -1,0 +1,15 @@
+{
+  "name": "levychain",
+  "description": "Adam Levy's open-source tools for agents.",
+  "owner": {
+    "name": "Adam Levy",
+    "url": "https://github.com/levychain"
+  },
+  "plugins": [
+    {
+      "name": "openbounce",
+      "source": "./",
+      "description": "Free, open-source email verification for agents: check addresses before you send, clean lists, no NeverBounce bill."
+    }
+  ]
+}
