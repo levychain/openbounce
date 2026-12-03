@@ -169,7 +169,12 @@ def build_app(api_key: Optional[str] = None, public_limit: int = 0, trust_proxy:
         pass
     try:
         app = mcp.streamable_http_app(**kwargs)
-    except TypeError:  # older mcp releases take no arguments
+    except TypeError:  # mcp 1.x: same options, set on the server's settings instead
+        st = getattr(mcp, "settings", None)
+        if st is not None:
+            st.stateless_http, st.json_response = True, True
+            if "transport_security" in kwargs and hasattr(st, "transport_security"):
+                st.transport_security = kwargs["transport_security"]
         app = mcp.streamable_http_app()
     app.router.routes[0:0] = [
         Route("/", index, methods=["GET"]),
