@@ -105,6 +105,17 @@ def gateway_for(host: Optional[str]) -> Optional[str]:
     return None
 
 
+def microsoft_backend(domain: str) -> Optional[str]:
+    """The Microsoft 365 inbound host for a domain (skims.com -> skims-com.mail.protection.outlook.com),
+    if it exists. Only tenants that use the domain in Microsoft 365 have one."""
+    host = domain.lower().replace(".", "-") + ".mail.protection.outlook.com"
+    try:
+        socket.getaddrinfo(host, 25, type=socket.SOCK_STREAM)
+        return host
+    except OSError:
+        return None
+
+
 # Pure protocol errors: the conversation went wrong, the mailbox wasn't judged.
 _PROTOCOL_CODES = {500, 501, 502, 503, 504, 530, 535}
 
@@ -348,6 +359,8 @@ class Verifier:
             if accept_all:
                 res.result = RISKY
                 res.reason = "gateway_accepts_all" if gateway_for(host) else "accept_all"
+                if gateway_for(host):
+                    self._ask_behind_gateway(res, email, domain)
             else:
                 res.result, res.reason = DELIVERABLE, "mailbox_exists"
         elif 500 <= code < 600:
@@ -356,6 +369,32 @@ class Verifier:
             res.result, res.reason = UNKNOWN, "greylisted_or_temporary"
         else:
             res.result, res.reason = UNKNOWN, "unexpected_reply"
+
+    def _ask_behind_gateway(self, res: VerificationResult, email: str, domain: str) -> None:
+        """A security gateway said yes to everything. If the real mailboxes live in
+        Microsoft 365, ask Microsoft directly: it rejects unknown recipients
+        (550 5.4.1) when the gateway would only bounce them after sending."""
+        backend = microsoft_backend(domain)
+        if not backend:
+            return
+        try:
+            code, msg, accept_all = self._rcpt(backend, email, domain)
+        except _Retryable as exc:
+            if exc.message:
+                res.smtp_message = f"{res.smtp_message} | behind the gateway, {backend} said: {exc.message}"[:300]
+            return
+        if 200 <= code < 300 and accept_all is False:
+            res.result, res.reason, res.accept_all = DELIVERABLE, "mailbox_exists", False
+        elif 500 <= code < 600:
+            result, reason = classify_rejection(code, msg)
+            if result == UNDELIVERABLE:
+                res.result, res.reason = UNDELIVERABLE, "mailbox_not_found"
+            else:  # blocked (IP reputation etc.): keep "gateway accepts all", but say why
+                res.smtp_message = f"{res.smtp_message} | behind the gateway, {backend} said: {msg}"[:300]
+                return
+        else:
+            return
+        res.mx_host, res.smtp_code, res.smtp_message = backend, code, msg
 
     # -- connection -------------------------------------------------------------
 
@@ -474,7 +513,7 @@ class Verifier:
             text = _text(msg)
             accept_all: Optional[bool] = None
             if 200 <= code < 300 and s.check_catch_all:
-                accept_all = self._catch_all(smtp, domain)
+                accept_all = self._catch_all(smtp, domain, host)
             return code, text, accept_all
         except _Retryable:
             raise
@@ -495,8 +534,9 @@ class Verifier:
             else:
                 smtp.close()
 
-    def _catch_all(self, smtp: smtplib.SMTP, domain: str) -> Optional[bool]:
-        cached = self._catch_all_cache.get(domain, self.settings.cache_ttl)
+    def _catch_all(self, smtp: smtplib.SMTP, domain: str, host: str = "") -> Optional[bool]:
+        key = f"{host}|{domain}"  # per server: a gateway and the mailbox server behind it answer differently
+        cached = self._catch_all_cache.get(key, self.settings.cache_ttl)
         if cached is not None:
             return cached  # type: ignore[return-value]
         probe = "".join(random.choices(string.ascii_lowercase + string.digits, k=24)) + "@" + domain
@@ -510,7 +550,7 @@ class Verifier:
             verdict = False  # it really rejects unknown mailboxes
         else:
             return None  # e.g. "one recipient per bounce": we learned nothing
-        self._catch_all_cache.set(domain, verdict)
+        self._catch_all_cache.set(key, verdict)
         return verdict
 
 

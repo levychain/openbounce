@@ -62,4 +62,4 @@ openbounce check someone@example.com
 
 ## Security gateways (why some companies can't be checked)
 
-Companies behind Proofpoint, Cisco IronPort, Mimecast and similar gateways answer "ok" for every address during the check, then bounce unknown ones after the email is sent. openbounce labels these `risky / gateway_accepts_all` and names the gateway in `gateway`. For those domains the only proof is a real send: a bounce means dead, no bounce after a few days means it's real.
+Companies behind Proofpoint, Cisco IronPort, Mimecast and similar gateways answer "ok" for every address during the check, then bounce unknown ones after the email is sent. openbounce labels these `risky / gateway_accepts_all` and names the gateway in `gateway`. If the domain's mailboxes are in Microsoft 365, openbounce then asks Microsoft directly, which gives a real yes or no. That only works from a clean IP, which is one more reason to host on a proper server rather than a home connection.

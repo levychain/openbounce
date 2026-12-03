@@ -226,7 +226,7 @@ def test_no_smtp_mode():
 def test_catch_all_cached_per_domain(verifier):
     verifier.verify("a@catchall.test")
     verifier.verify("b@catchall.test")
-    assert verifier._catch_all_cache.get("catchall.test", 60) is True
+    assert verifier._catch_all_cache.get("mx.catchall.test|catchall.test", 60) is True
 
 
 def test_verify_many_dedupes_and_keeps_order(verifier):
@@ -324,7 +324,7 @@ def test_catch_all_probe_with_non_mailbox_rejection_is_not_trusted(verifier):
     FakeSMTP.probe_reply = (550, b"5.5.3 Bounce messages must have only one recipient")
     r = verifier.verify("anyone@custom.test")
     assert r.accept_all is None
-    assert verifier._catch_all_cache.get("custom.test", 60) is None
+    assert verifier._catch_all_cache.get("mx.custom.test|custom.test", 60) is None
 
 
 def test_idn_domain_is_valid(verifier):
@@ -561,3 +561,47 @@ def test_gateway_label():
     assert v.gateway_for("mx1.hc6789-23.iphmx.com").startswith("Cisco")
     assert v.gateway_for("mx0a-001.pphosted.com") == "Proofpoint"
     assert v.gateway_for("gmail-smtp-in.l.google.com") is None
+
+
+def test_gateway_domain_checked_at_microsoft_backend(verifier, monkeypatch):
+    # gateway (IronPort) accepts everything; the Microsoft 365 tenant behind it knows the real mailboxes
+    DNS["gw.test"] = [(10, "mx1.x.iphmx.com")]
+    MAILBOXES["gw-test.mail.protection.outlook.com"] = {"real@gw.test"}
+    orig = FakeSMTP.rcpt
+    def rcpt(self, addr):
+        if self.host == "mx1.x.iphmx.com":
+            return 250, b"recipient ok"
+        if self.host == "gw-test.mail.protection.outlook.com":
+            if addr.lower() in MAILBOXES[self.host]:
+                return 250, b"2.1.5 Recipient OK"
+            return 550, b"5.4.1 Recipient address rejected: Access denied. AS(201806281)"
+        return orig(self, addr)
+    monkeypatch.setattr(FakeSMTP, "rcpt", rcpt)
+    monkeypatch.setattr(v, "microsoft_backend", lambda d: "gw-test.mail.protection.outlook.com" if d == "gw.test" else None)
+    try:
+        r = verifier.verify("real@gw.test")
+        assert (r.result, r.reason, r.gateway) == ("deliverable", "mailbox_exists", "Cisco Secure Email (IronPort)")
+        r = verifier.verify("fake.person@gw.test")
+        assert (r.result, r.reason) == ("undeliverable", "mailbox_not_found")
+        assert r.mx_host == "gw-test.mail.protection.outlook.com"
+    finally:
+        DNS.pop("gw.test"); MAILBOXES.pop("gw-test.mail.protection.outlook.com")
+
+
+def test_gateway_backend_blocked_keeps_risky(verifier, monkeypatch):
+    DNS["gw2.test"] = [(10, "mx1.x.iphmx.com")]
+    orig = FakeSMTP.rcpt
+    def rcpt(self, addr):
+        if self.host == "mx1.x.iphmx.com":
+            return 250, b"recipient ok"
+        if self.host == "gw2-test.mail.protection.outlook.com":
+            return 550, b"5.7.1 Service unavailable, Client host [1.2.3.4] blocked using Spamhaus"
+        return orig(self, addr)
+    monkeypatch.setattr(FakeSMTP, "rcpt", rcpt)
+    monkeypatch.setattr(v, "microsoft_backend", lambda d: "gw2-test.mail.protection.outlook.com")
+    try:
+        r = verifier.verify("anyone@gw2.test")
+        assert (r.result, r.reason) == ("risky", "gateway_accepts_all")
+        assert "Spamhaus" in r.smtp_message
+    finally:
+        DNS.pop("gw2.test")
