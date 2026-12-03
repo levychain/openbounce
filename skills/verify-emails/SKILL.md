@@ -1,6 +1,6 @@
 ---
 name: verify-emails
-description: Check whether email addresses can actually receive mail before sending to them, for free, without sending anything — syntax, DNS, a live mailbox check against the recipient's mail server, accept-all (catch-all) detection, disposable domains, role addresses and typo fixes (gmail.con → gmail.com). Use when the user wants to verify, validate or check one or more emails, asks "is this email real", wants to avoid bounces before a send or outreach, or mentions NeverBounce, ZeroBounce or Kickbox. For cleaning a whole exported list (CSV from HubSpot, Mailchimp, Substack, Beehiiv…) use clean-list; for setup or "everything comes back unknown" use ask-openbounce.
+description: Check whether email addresses can actually receive mail before sending to them, for free, without sending anything — syntax, DNS, a live mailbox check against the recipient's mail server, accept-all (catch-all) detection, disposable domains, role addresses and typo fixes (gmail.con → gmail.com). Use when the user wants to verify, validate or check one or more emails, asks "is this email real", wants to avoid bounces before a send or outreach, or mentions NeverBounce, ZeroBounce or Kickbox. For cleaning a whole exported list (CSV from HubSpot, Mailchimp, Substack, Beehiiv…) use openbounce; for setup or "everything comes back unknown" use ask-openbounce.
 ---
 
 # Verifying Emails

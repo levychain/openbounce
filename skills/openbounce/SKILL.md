@@ -1,5 +1,5 @@
 ---
-name: clean-list
+name: openbounce
 description: Turn messy email list exports (CSV from HubSpot, Mailchimp, Substack, Beehiiv, Paragraph, ConvertKit, Klaviyo, a CRM or a spreadsheet) into one send-ready list — find the email column, merge several files, dedupe across them, fix obvious typos, verify every address for free with openbounce, and write a clean CSV plus a removed CSV with the reason for each removal. Use when the user wants to clean, scrub, dedupe, combine or prepare a mailing list before a send, or reduce their bounce rate. For checking a few addresses use verify-emails.
 ---
 

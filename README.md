@@ -40,7 +40,7 @@ The skills teach your agent how to read the answers, which matters more than it 
 ## Reference
 
 - **[verify-emails](https://github.com/levychain/openbounce/blob/main/skills/verify-emails/SKILL.md)** checks one address or a few hundred, explains each result in plain words, and suggests fixes for typos.
-- **[clean-list](https://github.com/levychain/openbounce/blob/main/skills/clean-list/SKILL.md)** turns messy exports from HubSpot, Mailchimp, Substack, Beehiiv and others into one send-ready CSV, plus a `removed.csv` that says why each address went.
+- **[openbounce](https://github.com/levychain/openbounce/blob/main/skills/openbounce/SKILL.md)** (`/openbounce leads.csv`) turns messy exports from HubSpot, Mailchimp, Substack, Beehiiv and others into one send-ready CSV, plus a `removed.csv` that says why each address went.
 - **[ask-openbounce](https://github.com/levychain/openbounce/blob/main/skills/ask-openbounce/SKILL.md)** handles setup and troubleshooting: connecting agents, running it on a $5 server, and what to do when everything comes back `unknown`.
 
 Every result is one of four:
