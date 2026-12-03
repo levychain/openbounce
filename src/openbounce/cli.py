@@ -54,7 +54,24 @@ def cmd_check(args) -> int:
                 extra.append("free provider")
             tail = f"  ({', '.join(extra)})" if extra else ""
             print(f"{r.email}: {r.result} [{r.reason}]{tail}")
+    _warn_if_port25_blocked(results)
     return 0 if all(r.result == "deliverable" for r in results) else 1
+
+
+_CONNECT_FAIL = {"timeout", "connection_refused", "network_unreachable", "smtp_unreachable", "port_25_blocked"}
+
+
+def _warn_if_port25_blocked(results) -> None:
+    """Every SMTP attempt failed to connect: almost always outbound port 25 is blocked here."""
+    tried = [r for r in results if r.mx_host and r.result == "unknown"]
+    if tried and len(tried) == len([r for r in results if r.mx_host]) and all(r.reason in _CONNECT_FAIL for r in tried):
+        print(
+            "\nnote: openbounce couldn't reach any mail server, so these are 'unknown', not bad addresses.\n"
+            "      Outbound port 25 looks blocked on this network (common on cloud hosts and some ISPs).\n"
+            "      Run `openbounce doctor` to confirm, then run it on a machine that allows port 25:\n"
+            "      https://github.com/levychain/openbounce/blob/main/docs/self-hosting.md",
+            file=sys.stderr,
+        )
 
 
 def _read_csv(path: str) -> tuple[list[str], list[dict]]:

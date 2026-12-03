@@ -44,6 +44,7 @@ An address is only called `undeliverable` when DNS or the mail server clearly sa
 
 ## Honest limitations
 
+- **Security gateways often accept everything, then bounce later.** Companies behind Cisco IronPort, Proofpoint or Mimecast commonly say "ok" to any address during the check and only bounce after the email is sent. openbounce reports these as `risky / accept_all`. For those domains, a real bounce (or no bounce after a few days) is the only proof.
 - **Catch-all domains can't be resolved by SMTP.** Many company domains, and Yahoo/AOL, accept every address at `RCPT TO`. These come back `risky / accept_all` rather than a guess. Paid tools use sending history to guess here; this tool doesn't pretend to.
 - **Some providers hide the answer** behind IP reputation (see [self-hosting](self-hosting.md)). You'll get `unknown` with a reason, not a guess.
 - **A mailbox that exists can still bounce later** (full inbox, deactivated, spam filtering). Verification lowers the bounce rate; it doesn't guarantee delivery.

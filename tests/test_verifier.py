@@ -489,3 +489,13 @@ def test_csv_neutralises_formula_text(tmp_path, monkeypatch):
     cli.main(["csv", f, "-o", str(out), "--delay", "0"])
     row = next(_csv.DictReader(open(out)))
     assert not row["smtp_message"].startswith("=")
+
+
+def test_check_warns_when_port25_blocked(capsys):
+    assert cli.main(["check", "--json", "x@down.test"]) == 1
+    assert "port 25 looks blocked" in capsys.readouterr().err
+
+
+def test_check_does_not_warn_when_servers_answer(capsys):
+    cli.main(["check", "--json", "alice@good.test", "x@down.test"])
+    assert "port 25" not in capsys.readouterr().err
