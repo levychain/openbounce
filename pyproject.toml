@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "openbounce"
 version = "0.1.0"
-description = "Free, open-source email verification (a NeverBounce alternative) with an MCP server so any AI agent can use it."
+description = "Free, open-source email checker and verifier (an alternative to ZeroBounce and NeverBounce) with an MCP server so any AI agent can use it."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Adam Levy" }]
 requires-python = ">=3.10"
 dependencies = ["dnspython>=2.4"]
-keywords = ["email", "verification", "validation", "smtp", "mcp", "neverbounce", "bounce", "agents"]
+keywords = ["email", "email-checker", "verification", "validation", "smtp", "mcp", "zerobounce", "neverbounce", "bounce", "agents"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

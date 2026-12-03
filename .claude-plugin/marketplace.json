@@ -9,7 +9,7 @@
     {
       "name": "openbounce",
       "source": "./",
-      "description": "Free, open-source email verification for agents: check addresses before you send, clean lists, no NeverBounce bill."
+      "description": "Free, open-source email checker and verifier for agents, an alternative to ZeroBounce and NeverBounce. Check addresses before you send and clean lists."
     }
   ]
 }
