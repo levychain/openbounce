@@ -33,8 +33,15 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
-import dns.exception
-import dns.resolver
+import json
+import urllib.parse
+import urllib.request
+
+try:  # optional: without it (or when the system resolver is blocked) DNS goes over HTTPS
+    import dns.exception
+    import dns.resolver
+except ImportError:  # pragma: no cover
+    dns = None
 
 from . import lists
 
@@ -152,6 +159,10 @@ class Settings:
     # After this many connection failures in a row with no success ever, assume
     # outbound port 25 is blocked and stop waiting on timeouts.
     port25_fail_fast: int = 6
+    # Check once that this machine can reach mail servers on port 25 at all. If it can't
+    # (agent sandboxes, cloud hosts, many ISPs), skip the mailbox step instead of waiting
+    # on timeouts, and still return everything DNS can tell.
+    preflight: bool = True
 
 
 @dataclass
@@ -224,6 +235,38 @@ class Verifier:
         self._ever_connected = False
         self._fail_streak = 0
 
+    # -- environment ------------------------------------------------------------
+
+    _P25_PROBES = ("gmail-smtp-in.l.google.com", "mx1.mail.icloud.com", "mta5.am0.yahoodns.net")
+
+    def smtp_reachable(self) -> bool:
+        """Can this machine open outbound port 25 at all? Probes a few big providers in
+        parallel (one address each, ~6 s cap), once, then caches the answer."""
+        with self._conn_lock:
+            if getattr(self, "_p25", None) is not None:
+                return self._p25
+        port, budget = self.settings.smtp_port, min(6.0, self.settings.timeout)
+        found = threading.Event()
+
+        def probe(host: str) -> None:
+            try:
+                infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                with socket.create_connection(infos[0][4][:2], timeout=budget):
+                    found.set()
+            except (OSError, IndexError):
+                pass
+
+        threads = [threading.Thread(target=probe, args=(h,), daemon=True) for h in self._P25_PROBES]
+        for t in threads:
+            t.start()
+        deadline = time.monotonic() + budget + 0.5
+        while not found.is_set() and time.monotonic() < deadline and any(t.is_alive() for t in threads):
+            found.wait(0.1)
+        ok = found.is_set()
+        with self._conn_lock:
+            self._p25 = ok
+        return ok
+
     # -- public ---------------------------------------------------------------
 
     def verify(self, email: str) -> VerificationResult:
@@ -242,6 +285,11 @@ class Verifier:
         email = raw.strip()
         local, domain = _split(email)
         m = _EMAIL_RE.match(f"{local}@{domain}") if local is not None else None
+        if not m and local and "@" not in local and not local.isascii() and _EMAIL_RE.match(
+                "x@" + domain) and not any(c.isspace() for c in local):
+            # Non-ASCII before the @ (josé@…) is valid with SMTPUTF8 but we can't check it: don't call it bad.
+            return VerificationResult(email=raw, result=UNKNOWN, reason="unicode_local_part",
+                                      normalized=f"{local}@{domain.lower()}", domain=domain.lower())
         if not m or len(email) > 254 or len(local) > 64:
             return VerificationResult(email=raw, result=UNDELIVERABLE, reason="invalid_syntax")
 
@@ -273,6 +321,14 @@ class Verifier:
             res.result, res.reason = self._flag_only(res)
             return res
 
+        if self.settings.preflight and not self.smtp_reachable():
+            res.result, res.reason = UNKNOWN, "port_25_blocked"
+            res.smtp_message = ("This machine can't reach mail servers on port 25, so the mailbox wasn't checked. "
+                                "Domain checks still ran. Read bounces with `openbounce bounce`, or run where port 25 is open.")
+            if res.disposable:
+                res.result, res.reason = RISKY, "disposable"
+            return res
+
         self._smtp_check(res, normalized, domain, mx_hosts)
 
         if res.disposable and res.result != UNDELIVERABLE:
@@ -293,29 +349,34 @@ class Verifier:
         cached = self._mx_cache.get(domain, self.settings.cache_ttl)
         if cached is not None:
             return cached  # type: ignore[return-value]
+        hosts = self._mx_system(domain) if dns is not None else None
+        if hosts is None:
+            # System DNS missing, blocked or failing (common in sandboxes): ask over HTTPS.
+            hosts = mx_over_https(domain, self.settings.timeout)
+        if hosts is None:
+            return None
+        self._mx_cache.set(domain, hosts)
+        return hosts
 
+    def _mx_system(self, domain: str) -> Optional[list[str]]:
         resolver = dns.resolver.Resolver()
         resolver.lifetime = self.settings.timeout
-        hosts: list[str]
         try:
             answers = resolver.resolve(domain, "MX")
             records = sorted((r.preference, str(r.exchange).rstrip(".").lower()) for r in answers)
             # RFC 7505 null MX: "this domain accepts no mail".
-            hosts = [] if records and records[0][1] in ("", ".") else [h for _, h in records if h]
+            return [] if records and records[0][1] in ("", ".") else [h for _, h in records if h]
         except dns.resolver.NXDOMAIN:
-            hosts = []
+            return []
         except dns.resolver.NoAnswer:
             # RFC 5321 5.1: no MX means the domain's own A/AAAA record is the mail host.
             has = _has_address(resolver, domain)
             if has is None:
                 return None
-            hosts = [domain] if has else []
+            return [domain] if has else []
         except dns.exception.DNSException:
-            # SERVFAIL/REFUSED (NoNameservers), timeouts: transient, so say unknown.
+            # SERVFAIL/REFUSED, timeouts, no resolver configured: transient, try HTTPS.
             return None
-
-        self._mx_cache.set(domain, hosts)
-        return hosts
 
     def _smtp_check(self, res: VerificationResult, email: str, domain: str, mx_hosts: list[str]) -> None:
         last_error = "smtp_unreachable"
@@ -398,8 +459,8 @@ class Verifier:
 
     # -- connection -------------------------------------------------------------
 
-    def _resolve_target(self, host: str) -> str:
-        """IP to connect to; refuses private/loopback targets unless allowed."""
+    def _resolve_target(self, host: str) -> list[str]:
+        """IPs to try, IPv4 first; refuses private/loopback targets unless allowed."""
         infos = socket.getaddrinfo(host, self.settings.smtp_port, type=socket.SOCK_STREAM)
         ips = [info[4][0] for info in infos]
         if not ips:
@@ -408,9 +469,10 @@ class Verifier:
             ips = [ip for ip in ips if _is_public(ip)]
             if not ips:
                 raise _Retryable("private_mx_blocked")
-        # Prefer IPv4: far more mail servers and far fewer reputation problems.
+        # Prefer IPv4: far more mail servers and far fewer reputation problems. Keep the rest
+        # as fallbacks (IPv6-only networks, one dead address in a pool).
         ips.sort(key=lambda ip: ":" in ip)
-        return ips[0]
+        return list(dict.fromkeys(ips))[:4]
 
     def _note_connect(self, ok: bool, host: str = "", reason: str = "") -> None:
         with self._conn_lock:
@@ -441,7 +503,7 @@ class Verifier:
             raise _Retryable("port_25_blocked")
 
         try:
-            target = self._resolve_target(host)
+            targets = self._resolve_target(host)
         except _Retryable:
             raise
         except OSError:
@@ -469,7 +531,7 @@ class Verifier:
         watchdog.start()
         try:
             try:
-                code, msg = smtp.connect(target, s.smtp_port)
+                code, msg = _connect_any(smtp, targets, s.smtp_port)
             except (socket.timeout, TimeoutError):
                 self._note_connect(False, host, "timeout")
                 raise _Retryable("timeout")
@@ -613,6 +675,63 @@ def _is_public(ip: str) -> bool:
         return False
     return not (addr.is_private or addr.is_loopback or addr.is_link_local
                 or addr.is_reserved or addr.is_multicast or addr.is_unspecified)
+
+
+def _connect_any(smtp: smtplib.SMTP, targets: list[str], port: int):
+    """Connect to the first address that answers; re-raise the last error if none do."""
+    last: Optional[BaseException] = None
+    for target in targets:
+        try:
+            return smtp.connect(target, port)
+        except (OSError, smtplib.SMTPException) as exc:
+            last = exc
+            smtp.close()
+    raise last if last else OSError("no address to connect to")
+
+
+_DOH = ("https://cloudflare-dns.com/dns-query", "https://dns.google/resolve")
+
+
+def _doh(name: str, rtype: str, timeout: float) -> Optional[dict]:
+    q = urllib.parse.urlencode({"name": name, "type": rtype})
+    for base in _DOH:
+        req = urllib.request.Request(f"{base}?{q}", headers={"Accept": "application/dns-json", "User-Agent": "openbounce"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.load(resp)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def mx_over_https(domain: str, timeout: float = 10.0) -> Optional[list[str]]:
+    """MX lookup over DNS-over-HTTPS (Cloudflare, then Google). Same contract as _mx_hosts."""
+    data = _doh(domain, "MX", timeout)
+    if data is None:
+        return None
+    status = data.get("Status")
+    if status == 3:  # NXDOMAIN
+        return []
+    if status != 0:
+        return None
+    records = []
+    for ans in data.get("Answer") or []:
+        if ans.get("type") == 15:
+            pref, _, host = str(ans.get("data", "")).partition(" ")
+            try:
+                records.append((int(pref), host.strip().rstrip(".").lower()))
+            except ValueError:
+                continue
+    if records:
+        records.sort()
+        return [] if records[0][1] in ("", ".") else [h for _, h in records if h]
+    for rtype in ("A", "AAAA"):  # no MX: the domain itself is the mail host
+        a = _doh(domain, rtype, timeout)
+        if a is None:
+            return None
+        if any(x.get("type") in (1, 28) for x in a.get("Answer") or []):
+            return [domain]
+    return []
 
 
 def _has_address(resolver: dns.resolver.Resolver, domain: str) -> Optional[bool]:

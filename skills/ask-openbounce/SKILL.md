@@ -46,7 +46,9 @@ Any other MCP client (Cursor, Windsurf, Claude Desktop, Codex), add to its MCP c
 
 ## Agents that can't reach port 25 (Grok, ChatGPT, Claude on the web, cloud sandboxes)
 
-Run one server where port 25 works and point agents at it: docs/hosted.md. Quick version: `OPENBOUNCE_API_KEY=$(openssl rand -hex 24) openbounce serve --host 0.0.0.0`, HTTPS via `cloudflared tunnel --url http://localhost:8025`, then bots use `https://<url>/verify?email=...&key=...`, MCP clients use `https://<url>/mcp`, and the CLI uses `OPENBOUNCE_API_URL`.
+openbounce notices in a few seconds (`port_25_blocked`), still answers everything DNS can (DNS goes over HTTPS if the sandbox blocks normal DNS), and gets mailbox answers from bounce emails: `openbounce bounce <file|folder>`, `pbpaste | openbounce bounce`, or the `read_bounce` MCP tool. Every edge case is in docs/edge-cases.md.
+
+Optional, for a user who wants live mailbox checks from a sandbox: they run their own server where port 25 works and point agents at it: docs/hosted.md. Quick version: `OPENBOUNCE_API_KEY=$(openssl rand -hex 24) openbounce serve --host 0.0.0.0`, HTTPS via `cloudflared tunnel --url http://localhost:8025`, then bots use `https://<url>/verify?email=...&key=...`, MCP clients use `https://<url>/mcp`, and the CLI uses `OPENBOUNCE_API_URL`.
 
 ## Diagnose by `reason`
 
@@ -63,6 +65,9 @@ Run `openbounce doctor` first. It tests port 25 to Gmail and Yahoo.
 | `dns_error` | Your DNS resolver failed for that domain | Retry later; if constant, check your network's DNS |
 | `greylisted_or_temporary` | "Try again later" — normal anti-spam | In an hour, rerun the same `csv` command with `--retry-unknown` |
 | `accept_all` | The domain accepts every address | Not fixable by SMTP; it's an honest "can't tell" |
+| `port_25_blocked` | This machine can't open port 25 (sandbox, cloud, ISP) | Domain checks still count; read bounces with `openbounce bounce`; or self-host (docs/hosted.md) |
+| `bounced_mailbox_not_found` | From a bounce email: the mailbox doesn't exist | Remove it |
+| `bounced_blocked_by_server`, `bounce_delayed` | From a bounce email: a spam/policy block or a delay | Not proof the address is bad |
 | `gateway_accepts_all` | A security gateway (`gateway` field: Proofpoint, IronPort, Mimecast…) accepts everything, bounces later | Only a real send tells; no bounce after a few days means it's real |
 | `api_unreachable`, `api_unauthorized`, `api_rate_limited` | Client mode couldn't use the hosted server | Check `OPENBOUNCE_API_URL`, the key, or the daily limit |
 

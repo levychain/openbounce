@@ -126,7 +126,9 @@ def fakes(monkeypatch):
     monkeypatch.setattr(v.dns.resolver, "Resolver", FakeResolver)
     monkeypatch.setattr(v.smtplib, "SMTP", FakeSMTP)
     # Fake MX hosts don't resolve; connect "to the hostname" instead.
-    monkeypatch.setattr(v.Verifier, "_resolve_target", lambda self, host: host)
+    monkeypatch.setattr(v.Verifier, "_resolve_target", lambda self, host: [host])
+    monkeypatch.setattr(v.Verifier, "smtp_reachable", lambda self: True)
+    monkeypatch.setattr(v, "mx_over_https", lambda domain, timeout=10.0: None)  # offline: DoH fails too
     FakeSMTP.sessions = []
     FakeSMTP.replies = {}
     FakeSMTP.probe_reply = None
@@ -267,7 +269,7 @@ def test_mcp_tools_registered():
     from openbounce.mcp_server import build_server
 
     tools = asyncio.run(build_server().list_tools())
-    assert {t.name for t in tools} == {"verify_email", "verify_emails"}
+    assert {t.name for t in tools} == {"verify_email", "verify_emails", "read_bounce"}
 
 
 # --- regressions from the pre-launch review ----------------------------------
@@ -340,7 +342,7 @@ def test_private_mx_is_refused():
             REAL_RESOLVE_TARGET(real, host)
         assert err.value.reason == "private_mx_blocked"
     allowed = Verifier(Settings(helo_name="t.test", timeout=1, allow_private_mx=True))
-    assert REAL_RESOLVE_TARGET(allowed, "127.0.0.1") == "127.0.0.1"
+    assert REAL_RESOLVE_TARGET(allowed, "127.0.0.1") == ["127.0.0.1"]
 
 
 def test_port25_fail_fast(verifier, monkeypatch):
@@ -533,7 +535,7 @@ def test_hosted_remote_mcp():
         init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}
         assert c.post("/mcp", json=init, headers=hdr).status_code == 200
         r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers={**hdr, "mcp-protocol-version": "2025-06-18"})
-        assert {t["name"] for t in r.json()["result"]["tools"]} == {"verify_email", "verify_emails"}
+        assert {t["name"] for t in r.json()["result"]["tools"]} == {"verify_email", "verify_emails", "read_bounce"}
 
 
 def test_client_mode_uses_hosted_server(monkeypatch):
@@ -605,3 +607,89 @@ def test_gateway_backend_blocked_keeps_risky(verifier, monkeypatch):
         assert "Spamhaus" in r.smtp_message
     finally:
         DNS.pop("gw2.test")
+
+
+# --- sandbox edge cases -------------------------------------------------------------------
+
+def test_port25_blocked_skips_mailbox_but_keeps_dns_answers(verifier, monkeypatch):
+    monkeypatch.setattr(v.Verifier, "smtp_reachable", lambda self: False)
+    r = verifier.verify("alice@good.test")
+    assert (r.result, r.reason) == ("unknown", "port_25_blocked")
+    assert "port 25" in r.smtp_message
+    assert FakeSMTP.sessions == []                      # no timeouts spent
+    assert verifier.verify("x@nope.test").result == "undeliverable"   # dead domain still caught
+    assert verifier.verify("x@mailinator.com").reason == "disposable"  # throwaway still caught
+    assert verifier.verify("jane@gmail.con").suggestion == "jane@gmail.com"
+
+
+def test_dns_over_https_rescues_blocked_resolver(verifier, monkeypatch):
+    monkeypatch.setattr(v, "mx_over_https", lambda domain, timeout=10.0: ["mx1.good.test"] if domain == "servfail.test" else None)
+    MAILBOXES["mx1.good.test"].add("bob@servfail.test")
+    try:
+        r = verifier.verify("bob@servfail.test")
+        assert r.result == "deliverable" and r.mx_host == "mx1.good.test"
+    finally:
+        MAILBOXES["mx1.good.test"].discard("bob@servfail.test")
+
+
+def test_tries_next_address_when_first_is_dead(monkeypatch):
+    calls = []
+    class S:
+        def connect(self, target, port):
+            calls.append(target)
+            if target == "2001:db8::1":
+                raise OSError(101, "Network is unreachable")
+            return 220, b"ok"
+        def close(self): pass
+    assert v._connect_any(S(), ["2001:db8::1", "192.0.2.10"], 25) == (220, b"ok")
+    assert calls == ["2001:db8::1", "192.0.2.10"]
+
+
+# --- bounce reader ---------------------------------------------------------------------------
+
+from openbounce.bounce import read_bounce, read_bounces
+
+SKIMS_BOUNCE = """The following message to <scott.troy@skims.com> was undeliverable.
+The reason for the problem:
+5.1.0 - Unknown address error 550-'5.4.1 Recipient address rejected: Access denied. For more information see https://aka.ms/EXOSmtpErrors'"""
+
+
+def test_bounce_from_screenshot_text():
+    [r] = read_bounce(SKIMS_BOUNCE)
+    assert (r.email, r.result, r.reason) == ("scott.troy@skims.com", "undeliverable", "bounced_mailbox_not_found")
+
+
+def test_bounce_spam_block_is_not_a_dead_address():
+    [r] = read_bounce("Delivery has failed to these recipients or groups:\njane@corp.test\n"
+                      "Remote server returned '550 5.7.1 Message rejected as spam by Content Filtering.'")
+    assert r.result == "unknown"
+
+
+def test_bounce_rfc3464_dsn_with_delay():
+    raw = (b"From: MAILER-DAEMON@mx.example.com\nContent-Type: multipart/report; report-type=delivery-status; boundary=B\n\n"
+           b"--B\nContent-Type: text/plain\n\nsorry\n\n--B\nContent-Type: message/delivery-status\n\nReporting-MTA: dns; mx\n\n"
+           b"Final-Recipient: rfc822; bob@example.net\nAction: failed\nStatus: 5.1.1\nDiagnostic-Code: smtp; 550 5.1.1 User unknown\n\n"
+           b"Final-Recipient: rfc822; carol@example.net\nAction: delayed\nStatus: 4.4.1\nDiagnostic-Code: smtp; 451 4.4.1 timed out\n\n--B--\n")
+    got = {r.email: (r.result, r.reason) for r in read_bounce(raw)}
+    assert got == {"bob@example.net": ("undeliverable", "bounced_mailbox_not_found"),
+                   "carol@example.net": ("unknown", "bounce_delayed")}
+
+
+def test_bounce_cli_reads_stdin(monkeypatch, capsys):
+    import io
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(SKIMS_BOUNCE.encode())))
+    assert cli.main(["bounce", "--json"]) == 0
+    assert '"bounced_mailbox_not_found"' in capsys.readouterr().out
+
+
+def test_mcp_has_read_bounce_tool():
+    import asyncio
+    from openbounce.mcp_server import build_server
+    names = {t.name for t in asyncio.run(build_server(Verifier(Settings())).list_tools())}
+    assert names == {"verify_email", "verify_emails", "read_bounce"}
+
+
+def test_unicode_local_part_is_unknown_not_invalid(verifier):
+    r = verifier.verify("josé@good.test")
+    assert (r.result, r.reason) == ("unknown", "unicode_local_part")
+    assert verifier.verify("a b@good.test").reason == "invalid_syntax"

@@ -27,6 +27,8 @@ Do not provide any other information until the user gives you files.
 
 For each file: row count, the email column (look for `email`, `Email Address`, `E-mail`, `subscriber_email`; if unclear, show the headers and ask), and any status column such as `unsubscribed`, `bounced`, `cleaned`, `status`.
 
+**Previous bounces are the best evidence there is.** If the user has bounce emails (a folder of .eml files, or a mail connector you can search for "Undeliverable" / "Mail Delivery"), run `openbounce bounce <folder>` first and remove every `bounced_mailbox_not_found` with reason `previously_bounced`. This works even where port 25 is blocked.
+
 **Unsubscribed and previously bounced people are removed first**, before verification, with reasons `unsubscribed` / `previously_bounced`. Mailing them again is the fastest way to get flagged as spam.
 
 ### 2. Combine and dedupe

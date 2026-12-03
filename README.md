@@ -52,9 +52,15 @@ Every result is one of four:
 | `risky` | The domain accepts every address (often a security gateway that bounces later), or it's a throwaway inbox |
 | `unknown` | The server wouldn't answer, so retry later. Never treat it as bad |
 
-## Using it from Grok, ChatGPT or any sandboxed agent
+## Works inside Grok, ChatGPT and other agent sandboxes
 
-Most agent sandboxes block port 25, so they can't ask mail servers directly. Run one openbounce server where it works and every agent can use it over HTTPS: plain URLs for bots like Grok and ChatGPT, remote MCP for Claude.ai and Cursor, and the same CLI and skills through `OPENBOUNCE_API_URL`. [Hosted mode](https://github.com/levychain/openbounce/blob/main/docs/hosted.md) takes about 5 minutes.
+Most agent sandboxes block port 25, the door mail servers answer on. openbounce notices in seconds instead of timing out, still catches everything DNS can (dead domains, typos, throwaway inboxes, security gateways), and reads the bounce emails you already have to tell you which mailboxes are dead:
+
+```bash
+pbpaste | openbounce bounce
+```
+
+It all runs on the user's own machine, for free. Every edge case it handles is in [edge cases](https://github.com/levychain/openbounce/blob/main/docs/edge-cases.md). Want live mailbox checks from a sandbox? Run your own openbounce server where port 25 works: [hosted mode](https://github.com/levychain/openbounce/blob/main/docs/hosted.md).
 
 ## One thing to know
 
@@ -62,6 +68,6 @@ Mail servers only talk on port 25, and they're picky about who they talk to. Fro
 
 ## Docs
 
-[How it works](https://github.com/levychain/openbounce/blob/main/docs/how-it-works.md) · [Hosted mode](https://github.com/levychain/openbounce/blob/main/docs/hosted.md) · [CLI and Python](https://github.com/levychain/openbounce/blob/main/docs/cli.md) · [MCP server](https://github.com/levychain/openbounce/blob/main/docs/mcp.md) · [HTTP API](https://github.com/levychain/openbounce/blob/main/docs/api.md) · [Self-hosting](https://github.com/levychain/openbounce/blob/main/docs/self-hosting.md) · [Contributing](https://github.com/levychain/openbounce/blob/main/CONTRIBUTING.md)
+[How it works](https://github.com/levychain/openbounce/blob/main/docs/how-it-works.md) · [Edge cases](https://github.com/levychain/openbounce/blob/main/docs/edge-cases.md) · [Hosted mode](https://github.com/levychain/openbounce/blob/main/docs/hosted.md) · [CLI and Python](https://github.com/levychain/openbounce/blob/main/docs/cli.md) · [MCP server](https://github.com/levychain/openbounce/blob/main/docs/mcp.md) · [HTTP API](https://github.com/levychain/openbounce/blob/main/docs/api.md) · [Self-hosting](https://github.com/levychain/openbounce/blob/main/docs/self-hosting.md) · [Contributing](https://github.com/levychain/openbounce/blob/main/CONTRIBUTING.md)
 
 MIT licensed. Use it, fork it, ship it.

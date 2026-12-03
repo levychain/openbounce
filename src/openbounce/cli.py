@@ -168,6 +168,32 @@ def cmd_csv(args) -> int:
     return 0
 
 
+def cmd_bounce(args) -> int:
+    """Turn bounce emails into results. Works offline; no port 25 needed."""
+    from .bounce import read_bounces
+    if not args.files or args.files == ["-"]:
+        messages = [sys.stdin.buffer.read()]
+    else:
+        messages = []
+        for path in args.files:
+            if os.path.isdir(path):
+                for name in sorted(os.listdir(path)):
+                    if name.lower().endswith((".eml", ".txt", ".msg")):
+                        messages.append(open(os.path.join(path, name), "rb").read())
+            else:
+                messages.append(open(path, "rb").read())
+    results = read_bounces(messages)
+    if not results:
+        print("No failed recipients found. Paste the whole bounce, or pass the .eml file.", file=sys.stderr)
+        return 1
+    if args.json or not sys.stdout.isatty():
+        print(json.dumps([r.to_dict() for r in results], indent=2))
+    else:
+        for r in results:
+            print(f"{r.email}: {r.result} [{r.reason}]  {(r.smtp_message or '')[8:110]}")
+    return 0
+
+
 def cmd_doctor(args) -> int:
     """Check this machine can do SMTP verification (port 25 egress is the usual blocker)."""
     ok = True
@@ -186,8 +212,10 @@ def cmd_doctor(args) -> int:
     if not ok:
         print(
             "\nOutbound port 25 looks blocked. Most home ISPs and AWS/GCP/Azure block it.\n"
-            "Run openbounce on a server that allows it (e.g. Hetzner, OVH, a VPS that\n"
-            "lets you open port 25), or use --no-smtp for syntax + DNS + list checks only."
+            "openbounce still checks syntax, DNS (over HTTPS if needed), typos, throwaway domains\n"
+            "and security gateways here. For mailbox answers, read the bounces you get:\n"
+            "  openbounce bounce <bounce.eml or folder>     (or paste a bounce into: openbounce bounce)\n"
+            "or run openbounce on a machine where port 25 is open."
         )
     return 0 if ok else 1
 
@@ -255,6 +283,11 @@ def main(argv=None) -> int:
                    help="when resuming, check addresses that came back unknown again (e.g. an hour later)")
     smtp_opts(b)
     b.set_defaults(func=cmd_csv)
+
+    bo = sub.add_parser("bounce", help="read bounce emails (.eml files, a folder, or pasted text on stdin) into results")
+    bo.add_argument("files", nargs="*", help=".eml/.txt files or folders; omit or '-' to read stdin")
+    bo.add_argument("--json", action="store_true")
+    bo.set_defaults(func=cmd_bounce)
 
     d = sub.add_parser("doctor", help="check this machine can reach mail servers on port 25")
     d.set_defaults(func=cmd_doctor)

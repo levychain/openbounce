@@ -24,7 +24,12 @@ Use the first that is available:
 uvx --from git+https://github.com/levychain/openbounce openbounce check --json a@example.com b@example.org
 ```
 
-**If every result is `unknown` with `timeout`, `connection_refused` or `port_25_blocked`, this sandbox can't reach mail servers.** If the user has a hosted openbounce server, set `OPENBOUNCE_API_URL` (and `OPENBOUNCE_API_KEY`) and run the same command, or call `GET <server>/verify?email=...` directly. Otherwise say so plainly and point them to docs/hosted.md. Never report these addresses as bad.
+**If results say `port_25_blocked`, this machine can't reach mail servers (normal in agent sandboxes like Grok's or ChatGPT's).** Don't stop there:
+1. The domain answers still count: `no_mail_server`, `invalid_syntax`, `disposable` and typo `suggestion`s are real. Report them.
+2. For mailbox answers, use the bounces the user already has. Ask for the bounce text, or search their inbox if you have a mail connector ("Undeliverable", "Mail Delivery", "Delivery Status Notification", "Address not found"). Feed each one to `openbounce bounce` (stdin or .eml) or the `read_bounce` MCP tool: `bounced_mailbox_not_found` means dead, anything else isn't proof.
+3. No bounce after 3+ days on a sent address is good evidence it's real. Say it that way, not as "verified".
+4. If the user runs their own openbounce server somewhere port 25 works, set `OPENBOUNCE_API_URL` and rerun (docs/hosted.md).
+Never report a `port_25_blocked` address as bad.
 
 For more than ~20 addresses, write them to a CSV with an `email` header and use the `csv` command (it dedupes, rate-limits per domain and can resume):
 
