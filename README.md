@@ -31,7 +31,7 @@ Bounces are expensive, and checking for them shouldn't be
 
 Every bounce chips at your sender reputation. Enough of them and your emails start landing in spam for everyone, including the people who wanted them. So you verify before a big send.
 
-Paid verifiers like ZeroBounce and NeverBounce charge for every address you check (ZeroBounce's smallest package is $39 for 2,000 emails), and that adds up fast on a real list. I had about 115,000 addresses spread across six exports, and I didn't want to pay to ask mail servers a question they'll answer for free.
+Paid verifiers like ZeroBounce and NeverBounce charge for every address you check (ZeroBounce's smallest package is $39 for 2,000 emails), and that adds up fast on a real list. I used to pay about $2,000 every time I cleaned my 100k list. For months now I've done it for free instead, because mail servers will answer the question for nothing.
 
 That's all verification is. openbounce looks up the domain's mail server, asks it "would you accept mail for this address?", and hangs up before anything is sent. It also does the parts that keep the answer honest: it detects domains that say yes to everything, flags throwaway inboxes, and catches typos like `gmail.con`.
 
