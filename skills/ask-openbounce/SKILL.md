@@ -44,6 +44,10 @@ Any other MCP client (Cursor, Windsurf, Claude Desktop, Codex), add to its MCP c
 }
 ```
 
+## Agents that can't reach port 25 (Grok, ChatGPT, Claude on the web, cloud sandboxes)
+
+Run one server where port 25 works and point agents at it: docs/hosted.md. Quick version: `OPENBOUNCE_API_KEY=$(openssl rand -hex 24) openbounce serve --host 0.0.0.0`, HTTPS via `cloudflared tunnel --url http://localhost:8025`, then bots use `https://<url>/verify?email=...&key=...`, MCP clients use `https://<url>/mcp`, and the CLI uses `OPENBOUNCE_API_URL`.
+
 ## Diagnose by `reason`
 
 Run `openbounce doctor` first. It tests port 25 to Gmail and Yahoo.
@@ -59,6 +63,8 @@ Run `openbounce doctor` first. It tests port 25 to Gmail and Yahoo.
 | `dns_error` | Your DNS resolver failed for that domain | Retry later; if constant, check your network's DNS |
 | `greylisted_or_temporary` | "Try again later" — normal anti-spam | In an hour, rerun the same `csv` command with `--retry-unknown` |
 | `accept_all` | The domain accepts every address | Not fixable by SMTP; it's an honest "can't tell" |
+| `gateway_accepts_all` | A security gateway (`gateway` field: Proofpoint, IronPort, Mimecast…) accepts everything, bounces later | Only a real send tells; no bounce after a few days means it's real |
+| `api_unreachable`, `api_unauthorized`, `api_rate_limited` | Client mode couldn't use the hosted server | Check `OPENBOUNCE_API_URL`, the key, or the daily limit |
 
 From a laptop on home internet it's normal that **Gmail and most company domains work while Outlook/Hotmail and Yahoo come back `unknown`**. That's IP reputation, not a bug.
 

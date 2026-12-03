@@ -49,8 +49,12 @@ Every result is one of four:
 | --- | --- |
 | `deliverable` | The mail server confirmed the mailbox exists |
 | `undeliverable` | Dead domain, bad syntax, or no such mailbox |
-| `risky` | The domain accepts every address, or it's a throwaway inbox |
+| `risky` | The domain accepts every address (often a security gateway that bounces later), or it's a throwaway inbox |
 | `unknown` | The server wouldn't answer, so retry later. Never treat it as bad |
+
+## Using it from Grok, ChatGPT or any sandboxed agent
+
+Most agent sandboxes block port 25, so they can't ask mail servers directly. Run one openbounce server where it works and every agent can use it over HTTPS: plain URLs for bots like Grok and ChatGPT, remote MCP for Claude.ai and Cursor, and the same CLI and skills through `OPENBOUNCE_API_URL`. [Hosted mode](https://github.com/levychain/openbounce/blob/main/docs/hosted.md) takes about 5 minutes.
 
 ## One thing to know
 
@@ -58,6 +62,6 @@ Mail servers only talk on port 25, and they're picky about who they talk to. Fro
 
 ## Docs
 
-[How it works](https://github.com/levychain/openbounce/blob/main/docs/how-it-works.md) · [CLI and Python](https://github.com/levychain/openbounce/blob/main/docs/cli.md) · [MCP server](https://github.com/levychain/openbounce/blob/main/docs/mcp.md) · [HTTP API](https://github.com/levychain/openbounce/blob/main/docs/api.md) · [Self-hosting](https://github.com/levychain/openbounce/blob/main/docs/self-hosting.md) · [Contributing](https://github.com/levychain/openbounce/blob/main/CONTRIBUTING.md)
+[How it works](https://github.com/levychain/openbounce/blob/main/docs/how-it-works.md) · [Hosted mode](https://github.com/levychain/openbounce/blob/main/docs/hosted.md) · [CLI and Python](https://github.com/levychain/openbounce/blob/main/docs/cli.md) · [MCP server](https://github.com/levychain/openbounce/blob/main/docs/mcp.md) · [HTTP API](https://github.com/levychain/openbounce/blob/main/docs/api.md) · [Self-hosting](https://github.com/levychain/openbounce/blob/main/docs/self-hosting.md) · [Contributing](https://github.com/levychain/openbounce/blob/main/CONTRIBUTING.md)
 
 MIT licensed. Use it, fork it, ship it.

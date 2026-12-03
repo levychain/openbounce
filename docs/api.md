@@ -1,5 +1,8 @@
 # HTTP API
 
+For agents that can't reach port 25 (Grok, ChatGPT, Claude on the web), see [hosted mode](hosted.md): the same API plus remote MCP at `/mcp`, a plain-text guide at `/`, and per-IP daily limits.
+
+
 ```bash
 OPENBOUNCE_API_KEY=change-me openbounce serve --host 0.0.0.0 --port 8025
 ```

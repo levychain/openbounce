@@ -38,8 +38,16 @@ def _settings(args) -> Settings:
     return s
 
 
+def _verifier(args):
+    """Local SMTP checks, or a hosted server (--api / OPENBOUNCE_API_URL) when port 25 is blocked here."""
+    from .client import RemoteVerifier, remote_from_env
+    if getattr(args, "api", None):
+        return RemoteVerifier(args.api, os.environ.get("OPENBOUNCE_API_KEY") or None)
+    return remote_from_env() or Verifier(_settings(args))
+
+
 def cmd_check(args) -> int:
-    verifier = Verifier(_settings(args))
+    verifier = _verifier(args)
     results = [verifier.verify(e) for e in args.emails]
     if args.json or len(results) > 1 and not sys.stdout.isatty():
         print(json.dumps([r.to_dict() for r in results] if len(results) > 1 else results[0].to_dict(), indent=2))
@@ -68,8 +76,9 @@ def _warn_if_port25_blocked(results) -> None:
         print(
             "\nnote: openbounce couldn't reach any mail server, so these are 'unknown', not bad addresses.\n"
             "      Outbound port 25 looks blocked on this network (common on cloud hosts and some ISPs).\n"
-            "      Run `openbounce doctor` to confirm, then run it on a machine that allows port 25:\n"
-            "      https://github.com/levychain/openbounce/blob/main/docs/self-hosting.md",
+            "      Run `openbounce doctor` to confirm. Then either point at a hosted server\n"
+            "      (OPENBOUNCE_API_URL=https://... openbounce check ...) or run it on a machine that allows port 25:\n"
+            "      https://github.com/levychain/openbounce/blob/main/docs/hosted.md",
             file=sys.stderr,
         )
 
@@ -148,7 +157,7 @@ def cmd_csv(args) -> int:
             print(f"  {n:,} done  {dict(counts)}", file=sys.stderr)
 
     try:
-        verify_many(todo, Verifier(_settings(args)), workers=args.workers, domain_delay=args.delay,
+        verify_many(todo, _verifier(args), workers=args.workers, domain_delay=args.delay,
                     on_result=on_result, per_domain=args.per_domain)
     except KeyboardInterrupt:
         print(f"\nStopped. {sum(counts.values()):,} saved to {args.output}; run the same command to resume.", file=sys.stderr)
@@ -183,6 +192,18 @@ def cmd_doctor(args) -> int:
     return 0 if ok else 1
 
 
+def cmd_serve(args) -> int:
+    public = args.public or int(os.environ.get("OPENBOUNCE_PUBLIC_LIMIT", "0") or 0)
+    try:
+        from .server import serve as serve_full
+    except ImportError:  # no mcp extra: JSON API only
+        from .http_api import serve as serve_json
+        serve_json(args.host, args.port, args.insecure or public > 0)
+        return 0
+    serve_full(args.host, args.port, insecure=args.insecure, public_limit=public, trust_proxy=args.trust_proxy)
+    return 0
+
+
 def cmd_update_lists(args) -> int:
     from .lists import USER_LIST
 
@@ -211,6 +232,8 @@ def main(argv=None) -> int:
         sp.add_argument("--no-smtp", action="store_true", help="skip the mail-server check (syntax, DNS and lists only)")
         sp.add_argument("--retry-greylist", type=float, default=0, metavar="SECONDS",
                         help="on a temporary 4xx reply, wait this long and retry once")
+        sp.add_argument("--api", metavar="URL",
+                        help="use a hosted openbounce server instead of checking from here (env OPENBOUNCE_API_URL; key in OPENBOUNCE_API_KEY)")
 
     c = sub.add_parser("check", help="verify one or more addresses")
     c.add_argument("emails", nargs="+")
@@ -242,8 +265,12 @@ def main(argv=None) -> int:
     s = sub.add_parser("serve", help="run the JSON HTTP API")
     s.add_argument("--host", default=os.environ.get("OPENBOUNCE_HOST", "127.0.0.1"))
     s.add_argument("--port", type=int, default=int(os.environ.get("OPENBOUNCE_PORT", "8025")))
-    s.add_argument("--insecure", action="store_true", help="allow a non-localhost bind without OPENBOUNCE_API_KEY")
-    s.set_defaults(func=lambda a: __import__("openbounce.http_api", fromlist=["serve"]).serve(a.host, a.port, a.insecure) or 0)
+    s.add_argument("--insecure", action="store_true", help="allow a non-localhost bind without a key or limit")
+    s.add_argument("--public", type=int, default=0, metavar="N",
+                   help="serve without a key, but at most N checks per caller IP per day (env OPENBOUNCE_PUBLIC_LIMIT)")
+    s.add_argument("--trust-proxy", action="store_true",
+                   help="read the caller IP from CF-Connecting-IP / X-Forwarded-For (only behind Cloudflare or your own proxy)")
+    s.set_defaults(func=cmd_serve)
 
     u = sub.add_parser("update-lists", help="download the full community disposable-domain list")
     u.add_argument("-o", "--output", help="write here instead of ~/.config/openbounce/disposable_domains.txt")

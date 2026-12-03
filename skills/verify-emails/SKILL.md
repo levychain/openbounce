@@ -24,6 +24,8 @@ Use the first that is available:
 uvx --from git+https://github.com/levychain/openbounce openbounce check --json a@example.com b@example.org
 ```
 
+**If every result is `unknown` with `timeout`, `connection_refused` or `port_25_blocked`, this sandbox can't reach mail servers.** If the user has a hosted openbounce server, set `OPENBOUNCE_API_URL` (and `OPENBOUNCE_API_KEY`) and run the same command, or call `GET <server>/verify?email=...` directly. Otherwise say so plainly and point them to docs/hosted.md. Never report these addresses as bad.
+
 For more than ~20 addresses, write them to a CSV with an `email` header and use the `csv` command (it dedupes, rate-limits per domain and can resume):
 
 ```bash
@@ -39,6 +41,7 @@ Every result has `result`, `reason`, and flags. Translate them for the user; nev
 | `deliverable` | The mail server confirmed this mailbox exists | Send |
 | `undeliverable` | It can't receive mail (bad syntax, dead domain, or no such mailbox) | Remove |
 | `risky` + `accept_all` | The domain says yes to every address, so we can't confirm this one | Keep only if the source is trusted |
+| `risky` + `gateway_accepts_all` | A security gateway (named in `gateway`, e.g. Proofpoint, IronPort) says yes to everything and bounces later | Only a real send can tell; a bounce means dead |
 | `risky` + `disposable` | Throwaway inbox (mailinator, yopmail…) | Remove from marketing lists |
 | `unknown` | The server wouldn't give an answer — see `reason` | Don't treat as bad; retry or keep |
 

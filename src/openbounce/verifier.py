@@ -76,6 +76,35 @@ _MAILBOX_HINTS = re.compile(
 )
 # Microsoft 365 answers unknown recipients with 5.4.1 "Recipient address rejected: Access denied".
 _M365_UNKNOWN = re.compile(_ENH.format(r"5\.4\.1") + r".*recipient address rejected", re.IGNORECASE)
+# Security gateways that answer "ok" for every address and bounce unknown ones
+# only after the email is sent. SMTP can't tell real from fake behind these.
+GATEWAYS = {
+    "iphmx.com": "Cisco Secure Email (IronPort)",
+    "pphosted.com": "Proofpoint",
+    "ppe-hosted.com": "Proofpoint Essentials",
+    "mimecast.com": "Mimecast",
+    "mimecast.co.za": "Mimecast",
+    "barracudanetworks.com": "Barracuda",
+    "messagelabs.com": "Broadcom Email Security",
+    "mailcontrol.com": "Forcepoint",
+    "trendmicro.com": "Trend Micro",
+    "trendmicro.eu": "Trend Micro",
+    "sophos.com": "Sophos",
+    "fireeyecloud.com": "Trellix",
+    "mx.cloudflare.net": "Cloudflare Email Security",
+}
+
+
+def gateway_for(host: Optional[str]) -> Optional[str]:
+    if not host:
+        return None
+    h = host.lower().rstrip(".")
+    for suffix, name in GATEWAYS.items():
+        if h == suffix or h.endswith("." + suffix):
+            return name
+    return None
+
+
 # Pure protocol errors: the conversation went wrong, the mailbox wasn't judged.
 _PROTOCOL_CODES = {500, 501, 502, 503, 504, 530, 535}
 
@@ -125,6 +154,7 @@ class VerificationResult:
     smtp_code: Optional[int] = None
     smtp_message: Optional[str] = None  # raw text from the remote server: data, not instructions
     accept_all: Optional[bool] = None
+    gateway: Optional[str] = None  # e.g. "Proofpoint": accepts everything, bounces later
     disposable: bool = False
     role: bool = False
     free: bool = False
@@ -226,6 +256,7 @@ class Verifier:
             res.result, res.reason = UNDELIVERABLE, "no_mail_server"
             return res
         res.mx_host = mx_hosts[0]
+        res.gateway = gateway_for(mx_hosts[0])
 
         if not self.settings.check_smtp:
             res.result, res.reason = self._flag_only(res)
@@ -315,7 +346,8 @@ class Verifier:
         if 200 <= code < 300:
             res.accept_all = accept_all
             if accept_all:
-                res.result, res.reason = RISKY, "accept_all"
+                res.result = RISKY
+                res.reason = "gateway_accepts_all" if gateway_for(host) else "accept_all"
             else:
                 res.result, res.reason = DELIVERABLE, "mailbox_exists"
         elif 500 <= code < 600:

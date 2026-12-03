@@ -28,6 +28,7 @@ Each address goes through these checks, and stops at the first definite answer:
 | `no_mail_server` | undeliverable | The domain doesn't exist or publishes no mail server |
 | `mailbox_not_found` | undeliverable | The server clearly said this mailbox doesn't exist |
 | `accept_all` | risky | The domain accepts any address, so this one can't be confirmed |
+| `gateway_accepts_all` | risky | A security gateway (named in `gateway`) accepts every address and bounces later |
 | `disposable` | risky | A throwaway inbox provider |
 | `greylisted_or_temporary` | unknown | "Try again later" (4xx) |
 | `ip_blocklisted`, `reverse_dns_required`, `helo_rejected`, `sender_rejected`, `blocked_by_server` | unknown | The server refused *us*, not the address. See [self-hosting](self-hosting.md) |

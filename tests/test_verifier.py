@@ -499,3 +499,65 @@ def test_check_warns_when_port25_blocked(capsys):
 def test_check_does_not_warn_when_servers_answer(capsys):
     cli.main(["check", "--json", "alice@good.test", "x@down.test"])
     assert "port 25" not in capsys.readouterr().err
+
+
+# --- hosted server (JSON + remote MCP) and client mode ------------------------------------
+
+def _hosted(**kw):
+    from starlette.testclient import TestClient
+    from openbounce.server import build_app
+    v = Verifier(Settings(helo_name="t.test", from_address="", timeout=1))
+    return TestClient(build_app(verifier=v, **kw))
+
+
+def test_hosted_guide_and_key():
+    with _hosted(api_key="k") as c:
+        assert "verify_email" in c.get("/").text
+        assert c.get("/verify", params={"email": "alice@good.test"}).status_code == 401
+        r = c.get("/verify", params={"email": "alice@good.test", "key": "k"}).json()
+        assert r["result"] == "deliverable"
+        r = c.post("/verify", json={"emails": ["alice@good.test", "bob@good.test"]}, headers={"Authorization": "Bearer k"}).json()
+        assert [x["result"] for x in r["results"]] == ["deliverable", "undeliverable"]
+
+
+def test_hosted_public_limit():
+    with _hosted(public_limit=2) as c:
+        assert c.get("/verify", params={"email": "alice@good.test"}).status_code == 200
+        assert c.post("/verify", json={"emails": ["a@good.test", "b@good.test"]}).status_code == 429
+
+
+def test_hosted_remote_mcp():
+    with _hosted(api_key="k") as c:
+        hdr = {"Authorization": "Bearer k", "Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+        assert c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers={**hdr, "Authorization": ""}).status_code == 401
+        init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}
+        assert c.post("/mcp", json=init, headers=hdr).status_code == 200
+        r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers={**hdr, "mcp-protocol-version": "2025-06-18"})
+        assert {t["name"] for t in r.json()["result"]["tools"]} == {"verify_email", "verify_emails"}
+
+
+def test_client_mode_uses_hosted_server(monkeypatch):
+    from openbounce import client
+    with _hosted(api_key="k") as c:
+        class Resp:
+            def __init__(self, r): self.r = r
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def read(self): return self.r.content
+        def fake_urlopen(req, timeout=None):
+            r = c.post(req.full_url.replace("http://hosted", ""), content=req.data,
+                       headers={k: v for k, v in req.header_items()})
+            if r.status_code >= 400:
+                raise client.urllib.error.HTTPError(req.full_url, r.status_code, "", {}, None)
+            return Resp(r)
+        monkeypatch.setattr(client.urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(client.json, "load", lambda resp: json.loads(resp.read()))
+        assert client.RemoteVerifier("http://hosted", "k").verify("alice@good.test").result == "deliverable"
+        bad = client.RemoteVerifier("http://hosted", "wrong").verify("alice@good.test")
+        assert (bad.result, bad.reason) == ("unknown", "api_unauthorized")
+
+
+def test_gateway_label():
+    assert v.gateway_for("mx1.hc6789-23.iphmx.com").startswith("Cisco")
+    assert v.gateway_for("mx0a-001.pphosted.com") == "Proofpoint"
+    assert v.gateway_for("gmail-smtp-in.l.google.com") is None
