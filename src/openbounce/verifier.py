@@ -192,10 +192,14 @@ def _default_helo() -> str:
     # often distrust those, so only use the hostname when it looks like a real FQDN.
     # On a production box, set OPENBOUNCE_HELO to a domain whose A record and
     # reverse DNS (PTR) point at the server's IP.
-    for name in (socket.gethostname(), socket.getfqdn()):
-        name = (name or "").lower().rstrip(".")
-        if "." in name and not name.endswith((".local", ".lan", ".arpa", ".home", ".internal", ".localdomain")):
-            return name
+    # Never call socket.getfqdn(): it does a reverse DNS lookup that can hang for ~70 s
+    # (seen on macOS cloud runners), which would stall every agent tool call.
+    try:
+        name = (socket.gethostname() or "").lower().rstrip(".")
+    except OSError:
+        name = ""
+    if "." in name and not name.endswith((".local", ".lan", ".arpa", ".home", ".internal", ".localdomain")):
+        return name
     return "localhost"
 
 
