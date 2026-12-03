@@ -309,7 +309,8 @@ class Verifier:
 
         mx_hosts = self._mx_hosts(domain)
         if mx_hosts is None:
-            res.result, res.reason = UNKNOWN, "dns_error"
+            # No DNS answer (offline sandbox, blocked network): what we know without it still counts.
+            res.result, res.reason = (RISKY, "disposable") if res.disposable else (UNKNOWN, "dns_error")
             return res
         if not mx_hosts:
             res.result, res.reason = UNDELIVERABLE, "no_mail_server"
@@ -349,18 +350,24 @@ class Verifier:
         cached = self._mx_cache.get(domain, self.settings.cache_ttl)
         if cached is not None:
             return cached  # type: ignore[return-value]
-        hosts = self._mx_system(domain) if dns is not None else None
+        use_system = dns is not None and not getattr(self, "_prefer_doh", False)
+        hosts = self._mx_system(domain) if use_system else None
         if hosts is None:
             # System DNS missing, blocked or failing (common in sandboxes): ask over HTTPS.
             hosts = mx_over_https(domain, self.settings.timeout)
+            if hosts is not None and use_system:
+                self._prefer_doh = True  # system DNS is broken here; stop waiting on it
         if hosts is None:
             return None
         self._mx_cache.set(domain, hosts)
         return hosts
 
     def _mx_system(self, domain: str) -> Optional[list[str]]:
-        resolver = dns.resolver.Resolver()
-        resolver.lifetime = self.settings.timeout
+        try:
+            resolver = dns.resolver.Resolver()  # raises if there is no resolver config at all
+        except Exception:
+            return None
+        resolver.lifetime = min(5.0, self.settings.timeout)
         try:
             answers = resolver.resolve(domain, "MX")
             records = sorted((r.preference, str(r.exchange).rstrip(".").lower()) for r in answers)
@@ -689,19 +696,29 @@ def _connect_any(smtp: smtplib.SMTP, targets: list[str], port: int):
     raise last if last else OSError("no address to connect to")
 
 
-_DOH = ("https://cloudflare-dns.com/dns-query", "https://dns.google/resolve")
+# Names first (they work through HTTPS proxies); then the same services by IP, for
+# sandboxes where ordinary DNS is blocked so even these names can't be looked up.
+_DOH = ("https://cloudflare-dns.com/dns-query", "https://dns.google/resolve",
+        "https://1.1.1.1/dns-query", "https://8.8.8.8/resolve", "https://1.0.0.1/dns-query")
 
 
 def _doh(name: str, rtype: str, timeout: float) -> Optional[dict]:
     q = urllib.parse.urlencode({"name": name, "type": rtype})
-    for base in _DOH:
+    global _DOH_GOOD
+    order = ([_DOH_GOOD] if _DOH_GOOD else []) + [b for b in _DOH if b != _DOH_GOOD]
+    for base in order:
         req = urllib.request.Request(f"{base}?{q}", headers={"Accept": "application/dns-json", "User-Agent": "openbounce"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.load(resp)
+            with urllib.request.urlopen(req, timeout=min(timeout, 6.0)) as resp:
+                data = json.load(resp)
+            _DOH_GOOD = base  # remember what works here
+            return data
         except (OSError, ValueError):
             continue
     return None
+
+
+_DOH_GOOD: Optional[str] = None
 
 
 def mx_over_https(domain: str, timeout: float = 10.0) -> Optional[list[str]]:

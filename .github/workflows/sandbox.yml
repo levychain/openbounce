@@ -1,0 +1,22 @@
+name: sandbox
+# Install openbounce the way an agent would (straight from GitHub) on real cloud
+# machines that block port 25, and run the end-to-end agent check.
+on: [push, workflow_dispatch]
+jobs:
+  agent-sandbox:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from GitHub like an agent
+        run: pip install "openbounce[mcp] @ git+https://github.com/${{ github.repository }}@${{ github.sha }}"
+      - name: End-to-end agent check
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tests/sandbox_check.py
