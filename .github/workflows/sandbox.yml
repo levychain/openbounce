@@ -1,6 +1,6 @@
 name: sandbox
-# Install openbounce the way an agent would (straight from GitHub) on real cloud
-# machines that block port 25, and run the end-to-end agent check.
+# Install openbounce the way users and agents do, on real cloud machines, and run
+# the end-to-end agent check (`openbounce selftest`).
 on: [push, workflow_dispatch]
 jobs:
   agent-sandbox:
@@ -8,15 +8,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - name: Install with the one-line installer (macOS, Linux)
+        if: runner.os != 'Windows'
+        env:
+          OPENBOUNCE_SRC: "openbounce[mcp] @ git+https://github.com/${{ github.repository }}@${{ github.sha }}"
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh" | sh
+          "$HOME/.local/bin/openbounce" --version
+          "$HOME/.local/bin/openbounce" selftest
       - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
         with:
           python-version: "3.12"
-      - name: Install from GitHub like an agent
-        run: pip install "openbounce[mcp] @ git+https://github.com/${{ github.repository }}@${{ github.sha }}"
-      - name: End-to-end agent check
+      - name: Install in a venv (Windows)
+        if: runner.os == 'Windows'
         env:
           PYTHONIOENCODING: utf-8
-        run: python tests/sandbox_check.py
+        run: |
+          py -m venv $env:USERPROFILE\.openbounce
+          & "$env:USERPROFILE\.openbounce\Scripts\pip" install -q "openbounce[mcp] @ git+https://github.com/${{ github.repository }}@${{ github.sha }}"
+          & "$env:USERPROFILE\.openbounce\Scripts\openbounce" selftest

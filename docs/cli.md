@@ -2,21 +2,16 @@
 
 ## Install
 
-```bash
-pip install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"
-```
-
-or with [uv](https://docs.astral.sh/uv/):
+macOS and Linux, including agent sandboxes. Needs no `pip` or `python` command, and works where the system Python refuses installs (Homebrew, Debian, Ubuntu):
 
 ```bash
-uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"
+curl -fsSL https://raw.githubusercontent.com/levychain/openbounce/main/install.sh | sh
+openbounce selftest      # checks everything works here: live checks, bounces, CSV, MCP
 ```
 
-Python 3.10+. The only required dependency is `dnspython`; `[mcp]` adds the MCP server.
+It uses `uv` if you have it, otherwise a private virtualenv in `~/.openbounce`, otherwise it fetches `uv` (which brings its own Python). It only writes to your home folder.
 
-```bash
-openbounce doctor        # can this machine reach mail servers on port 25?
-```
+Already use uv? `uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"`. Windows: `py -m venv %USERPROFILE%\.openbounce && %USERPROFILE%\.openbounce\Scripts\pip install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"`.
 
 ## Command line
 

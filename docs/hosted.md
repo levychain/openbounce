@@ -13,7 +13,7 @@ agent (no port 25) ──HTTPS──> openbounce server (port 25 open) ──SMT
 On a machine where `openbounce doctor` says OK (a $5 VPS, see [self-hosting](self-hosting.md), or a home connection that allows port 25):
 
 ```bash
-uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"
+curl -fsSL https://raw.githubusercontent.com/levychain/openbounce/main/install.sh | sh
 OPENBOUNCE_API_KEY=$(openssl rand -hex 24) openbounce serve --host 0.0.0.0 --port 8025
 ```
 

@@ -15,13 +15,15 @@ Do not provide any other information until the user asks a question.
 
 ## Install
 
-Nothing to install permanently. With [uv](https://docs.astral.sh/uv/):
+One line, macOS and Linux, no pip needed (it uses uv, a private virtualenv, or fetches uv):
 
 ```bash
-uvx --from git+https://github.com/levychain/openbounce openbounce doctor
+curl -fsSL https://raw.githubusercontent.com/levychain/openbounce/main/install.sh | sh
+openbounce selftest      # everything works here?
+openbounce doctor        # can this machine reach mail servers?
 ```
 
-Or keep it installed: `uv tool install "openbounce[mcp] @ git+https://github.com/levychain/openbounce"`, then just `openbounce …`.
+If `openbounce` isn't found afterwards, it's in `~/.local/bin/openbounce` (add that folder to PATH). "pip: command not found" or "externally-managed-environment" means don't use pip: use the line above.
 
 ## Connect an agent (MCP)
 

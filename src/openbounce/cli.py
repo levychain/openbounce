@@ -289,6 +289,9 @@ def main(argv=None) -> int:
     bo.add_argument("--json", action="store_true")
     bo.set_defaults(func=cmd_bounce)
 
+    st = sub.add_parser("selftest", help="end-to-end check of everything an agent uses, in this environment")
+    st.set_defaults(func=lambda a: __import__("openbounce.selftest", fromlist=["main"]).main())
+
     d = sub.add_parser("doctor", help="check this machine can reach mail servers on port 25")
     d.set_defaults(func=cmd_doctor)
 

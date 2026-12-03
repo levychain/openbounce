@@ -1,6 +1,6 @@
 {
   "name": "openbounce",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Free, open-source email checker and verifier for agents, an alternative to ZeroBounce and NeverBounce. Check addresses before you send and clean lists.",
   "author": {
     "name": "Adam Levy",

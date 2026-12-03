@@ -23,7 +23,7 @@ Or, in Claude Code, install it as a plugin. That also adds the MCP server:
 
 Then just ask: *"Verify the emails in leads.csv and drop anything that will bounce."*
 
-Using Cursor, Codex, Windsurf or Claude Desktop? Add the [MCP server](https://github.com/levychain/openbounce/blob/main/docs/mcp.md) with one config block. Prefer the terminal? `uvx --from git+https://github.com/levychain/openbounce openbounce check you@example.com` ([CLI docs](https://github.com/levychain/openbounce/blob/main/docs/cli.md)).
+Using Cursor, Codex, Windsurf or Claude Desktop? Add the [MCP server](https://github.com/levychain/openbounce/blob/main/docs/mcp.md) with one config block. Prefer the terminal? `curl -fsSL https://raw.githubusercontent.com/levychain/openbounce/main/install.sh | sh`, then `openbounce check you@example.com` ([CLI docs](https://github.com/levychain/openbounce/blob/main/docs/cli.md)).
 
 ## Why use it?
 

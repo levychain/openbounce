@@ -28,6 +28,12 @@ Claude Code, in one line:
 claude mcp add openbounce -- uvx --from "openbounce[mcp] @ git+https://github.com/levychain/openbounce" openbounce mcp
 ```
 
+No uv? Install with `curl -fsSL https://raw.githubusercontent.com/levychain/openbounce/main/install.sh | sh`, then use `"command": "~/.local/bin/openbounce", "args": ["mcp"]` (full path; some apps don't expand `~`), or:
+
+```bash
+claude mcp add openbounce -- ~/.local/bin/openbounce mcp
+```
+
 Tools:
 
 - **`verify_email(email)`** returns one result

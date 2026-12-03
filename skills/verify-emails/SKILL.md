@@ -18,10 +18,10 @@ Do not provide any other information until the user gives you addresses.
 Use the first that is available:
 
 1. **MCP tools** — if `verify_email` / `verify_emails` from the `openbounce` server are in your tools, use them. `verify_emails` takes up to 100 addresses per call; for more, use the CLI `csv` command below.
-2. **CLI** — otherwise run openbounce with `uvx` (needs [uv](https://docs.astral.sh/uv/); install it with `curl -LsSf https://astral.sh/uv/install.sh | sh` if `uvx` is missing):
+2. **CLI**: if `openbounce` isn't on PATH (check `~/.local/bin/openbounce` too), install it with `curl -fsSL https://raw.githubusercontent.com/levychain/openbounce/main/install.sh | sh`. It works without pip or python commands, in sandboxes too. Then:
 
 ```bash
-uvx --from git+https://github.com/levychain/openbounce openbounce check --json a@example.com b@example.org
+openbounce check --json a@example.com b@example.org
 ```
 
 **If results say `port_25_blocked`, this machine can't reach mail servers (normal in agent sandboxes like Grok's or ChatGPT's).** Don't stop there:
@@ -34,7 +34,7 @@ Never report a `port_25_blocked` address as bad.
 For more than ~20 addresses, write them to a CSV with an `email` header and use the `csv` command (it dedupes, rate-limits per domain and can resume):
 
 ```bash
-uvx --from git+https://github.com/levychain/openbounce openbounce csv emails.csv -o verified.csv
+openbounce csv emails.csv -o verified.csv
 ```
 
 ## Reading the result
